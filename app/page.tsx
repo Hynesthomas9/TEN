@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
-  ACCOUNTS, AccountSummary, RiskLevel,
+  ACCOUNTS, AccountSummary, RiskLevel, ACCOUNT_DETAILS,
   CLIENT, METRICS, REQUEST_BREAKDOWN, HEADLINE_MOMENTS, VERBATIMS, CURRENT_QUARTER,
 } from "@/lib/data";
 import { supabase, SavedQBR } from "@/lib/supabase";
@@ -257,6 +257,7 @@ function QBRStudio({ account }: { account: AccountSummary }) {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const loadHistory = useCallback(async () => {
+    if (!supabase) return;
     const { data } = await supabase
       .from("saved_qbrs")
       .select("*")
@@ -293,7 +294,7 @@ function QBRStudio({ account }: { account: AccountSummary }) {
   }
 
   async function saveQBR() {
-    if (!output || saving) return;
+    if (!output || saving || !supabase) return;
     setSaving(true);
     await supabase.from("saved_qbrs").insert({
       account_id: account.id,
@@ -309,6 +310,7 @@ function QBRStudio({ account }: { account: AccountSummary }) {
   }
 
   async function deleteQBR(id: string) {
+    if (!supabase) return;
     await supabase.from("saved_qbrs").delete().eq("id", id);
     loadHistory();
     if (selectedHistory?.id === id) setSelectedHistory(null);
@@ -373,58 +375,62 @@ function QBRStudio({ account }: { account: AccountSummary }) {
               <p className="text-[11px] leading-relaxed" style={{ color: C.text }}>{account.riskReason}</p>
             </div>
 
-            {/* Full data — Meridian only */}
-            {account.id === "meridian" ? (
-              <>
-                {/* Request mix */}
-                <div>
-                  <p className="text-[9px] font-bold uppercase tracking-widest px-0.5 mb-2" style={{ color: C.textMuted }}>Request Mix</p>
-                  <div className="space-y-2">
-                    {REQUEST_BREAKDOWN.map(r => <ReqBar key={r.category} {...r} />)}
+            {/* Request mix */}
+            {(() => {
+              const detail = ACCOUNT_DETAILS[account.id];
+              if (!detail) return null;
+              return (
+                <>
+                  <div>
+                    <p className="text-[9px] font-bold uppercase tracking-widest px-0.5 mb-2" style={{ color: C.textMuted }}>Request Mix</p>
+                    <div className="space-y-2">
+                      {detail.requestBreakdown.map(r => <ReqBar key={r.category} {...r} />)}
+                    </div>
                   </div>
-                </div>
 
-                {/* Watchout */}
-                <Metric label="Top-Decile Engagement" value="−6% QoQ"
-                  sub="Highest-value cohort · renewal risk" trend="down" watchout />
+                  {account.id === "meridian" && (
+                    <Metric label="Top-Decile Engagement" value="−6% QoQ"
+                      sub="Highest-value cohort · renewal risk" trend="down" watchout />
+                  )}
 
-                {/* Moments */}
-                <div>
-                  <p className="text-[9px] font-bold uppercase tracking-widest px-0.5 mb-2" style={{ color: C.textMuted }}>Headline Moments</p>
-                  <div className="space-y-2">
-                    {HEADLINE_MOMENTS.map(m => (
-                      <div key={m.title} className="rounded-xl p-3 border" style={{ backgroundColor: C.white, borderColor: C.border }}>
-                        <div className="flex justify-between items-start mb-1">
-                          <p className="text-[11px] font-bold" style={{ color: C.text }}>{m.title}</p>
-                          <span className="text-[9px] px-1.5 py-0.5 rounded-full font-medium"
-                            style={{ backgroundColor: C.purpleLight, color: C.purple }}>{m.category}</span>
+                  <div>
+                    <p className="text-[9px] font-bold uppercase tracking-widest px-0.5 mb-2" style={{ color: C.textMuted }}>Headline Moments</p>
+                    <div className="space-y-2">
+                      {detail.moments.map(m => (
+                        <div key={m.title} className="rounded-xl p-3 border" style={{ backgroundColor: C.white, borderColor: C.border }}>
+                          <div className="flex justify-between items-start mb-1">
+                            <p className="text-[11px] font-bold" style={{ color: C.text }}>{m.title}</p>
+                            <span className="text-[9px] px-1.5 py-0.5 rounded-full font-medium"
+                              style={{ backgroundColor: C.purpleLight, color: C.purple }}>{m.category}</span>
+                          </div>
+                          <p className="text-[10px] leading-relaxed" style={{ color: C.textMuted }}>{m.description}</p>
                         </div>
-                        <p className="text-[10px] leading-relaxed" style={{ color: C.textMuted }}>{m.description}</p>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
                   </div>
-                </div>
 
-                {/* Verbatims */}
-                <div>
-                  <p className="text-[9px] font-bold uppercase tracking-widest px-0.5 mb-2" style={{ color: C.textMuted }}>Member Voice</p>
-                  <div className="space-y-2">
-                    {VERBATIMS.positive.slice(0, 2).map((v, i) => (
-                      <div key={i} className="rounded-xl p-2.5 border" style={{ backgroundColor: C.greenBg, borderColor: C.greenBorder }}>
-                        <p className="text-[11px] leading-relaxed italic" style={{ color: "#065f46" }}>"{v.quote}"</p>
-                        <p className="text-[9px] mt-1" style={{ color: "#6b7280" }}>{v.source}</p>
+                  {(detail.verbatims.positive.length > 0 || detail.verbatims.negative.length > 0) && (
+                    <div>
+                      <p className="text-[9px] font-bold uppercase tracking-widest px-0.5 mb-2" style={{ color: C.textMuted }}>Member Voice</p>
+                      <div className="space-y-2">
+                        {detail.verbatims.positive.map((v, i) => (
+                          <div key={i} className="rounded-xl p-2.5 border" style={{ backgroundColor: C.greenBg, borderColor: C.greenBorder }}>
+                            <p className="text-[11px] leading-relaxed italic" style={{ color: "#065f46" }}>"{v.quote}"</p>
+                            <p className="text-[9px] mt-1" style={{ color: "#6b7280" }}>{v.source}</p>
+                          </div>
+                        ))}
+                        {detail.verbatims.negative.map((v, i) => (
+                          <div key={i} className="rounded-xl p-2.5 border" style={{ backgroundColor: C.redBg, borderColor: C.redBorder }}>
+                            <p className="text-[11px] leading-relaxed italic" style={{ color: "#7f1d1d" }}>"{v.quote}"</p>
+                            <p className="text-[9px] mt-1" style={{ color: "#6b7280" }}>{v.source}</p>
+                          </div>
+                        ))}
                       </div>
-                    ))}
-                    {VERBATIMS.negative.map((v, i) => (
-                      <div key={i} className="rounded-xl p-2.5 border" style={{ backgroundColor: C.redBg, borderColor: C.redBorder }}>
-                        <p className="text-[11px] leading-relaxed italic" style={{ color: "#7f1d1d" }}>"{v.quote}"</p>
-                        <p className="text-[9px] mt-1" style={{ color: "#6b7280" }}>{v.source}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </>
-            ) : null}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
 
             <div className="h-2" />
           </div>
